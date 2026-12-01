@@ -17,8 +17,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      HF_HOME: ${{ runner.temp }}/libra-hf
     steps:
       - name: Check out main
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -41,9 +39,11 @@ jobs:
       - name: Cache Libra-TTS model
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ env.HF_HOME }}/hub
+          path: ${{ runner.temp }}/libra-hf/hub
           key: libra-onnx-${{ hashFiles('scripts/render.py') }}
       - name: Synthesize conversations
+        env:
+          HF_HOME: ${{ runner.temp }}/libra-hf
         run: python scripts/render.py
       - name: Commit audio to main
         run: |
