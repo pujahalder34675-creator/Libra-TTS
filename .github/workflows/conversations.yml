@@ -1,0 +1,57 @@
+name: Generate conversation audio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conversation-audio-main
+  cancel-in-progress: false
+
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HF_HOME: ${{ runner.temp }}/libra-hf
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Validate conversation scripts
+        run: python scripts/render.py --validate
+      - name: Install dependencies
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          python -m pip install -r requirements.txt
+      - name: Cache Libra-TTS model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.HF_HOME }}/hub
+          key: libra-onnx-${{ hashFiles('scripts/render.py') }}
+      - name: Synthesize conversations
+        run: python scripts/render.py
+      - name: Commit audio to main
+        run: |
+          if [[ -z "$(git status --porcelain -- audio/)" ]]; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- audio/
+          git commit -m 'Generate Libra-TTS conversation audio'
+          git push origin HEAD:main
